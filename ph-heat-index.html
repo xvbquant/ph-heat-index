@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Philippines Heat Index Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3356;
+      --text: #e8eaf6;
+      --muted: #8b90b8;
+      --accent: #ff6b35;
+      --safe: #4caf6e;
+      --caution: #f9c74f;
+      --extreme: #f77f00;
+      --danger: #e63946;
+      --extreme-danger: #9b2226;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ─── HEADER ─── */
+    header {
+      background: linear-gradient(135deg, #1a1d27 0%, #2a1f3d 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, #ff6b35, #e63946);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .logo h1 { font-size: 1.1rem; font-weight: 700; }
+    .logo span { font-size: 0.78rem; color: var(--muted); display: block; }
+    #last-updated { font-size: 0.75rem; color: var(--muted); }
+
+    /* ─── LAYOUT ─── */
+    main { max-width: 1400px; margin: 0 auto; padding: 24px 20px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+    /* ─── CARDS ─── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card-title {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ─── HERO STATS ─── */
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      border-radius: 14px 14px 0 0;
+    }
+    .stat-card.hi::before { background: linear-gradient(90deg,#ff6b35,#e63946); }
+    .stat-card.temp::before { background: linear-gradient(90deg,#f77f00,#f9c74f); }
+    .stat-card.hum::before { background: linear-gradient(90deg,#4895ef,#4361ee); }
+    .stat-card.wind::before { background: linear-gradient(90deg,#7209b7,#3a0ca3); }
+    .stat-card.uv::before { background: linear-gradient(90deg,#9b2226,#e63946); }
+    .stat-card.prec::before { background: linear-gradient(90deg,#023e8a,#0096c7); }
+    .stat-label { font-size: 0.72rem; color: var(--muted); margin-bottom: 6px; }
+    .stat-value { font-size: 2rem; font-weight: 700; line-height: 1; }
+    .stat-unit { font-size: 0.9rem; font-weight: 400; color: var(--muted); }
+    .stat-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+
+    /* ─── HEAT BADGE ─── */
+    .heat-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-top: 6px;
+    }
+    .heat-safe { background: #1a3a28; color: var(--safe); }
+    .heat-caution { background: #3a3018; color: var(--caution); }
+    .heat-extreme { background: #3a2010; color: var(--extreme); }
+    .heat-danger { background: #3a1018; color: var(--danger); }
+    .heat-extreme-danger { background: #2a0a0a; color: #ff6b6b; }
+
+    /* ─── SECTION LABELS ─── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 28px 0 14px;
+    }
+    .section-header h2 { font-size: 1rem; font-weight: 700; }
+    .section-header p { font-size: 0.78rem; color: var(--muted); }
+
+    /* ─── CHART AREA ─── */
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .chart-header h2 { font-size: 0.95rem; font-weight: 700; }
+    .chart-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-group button {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 600;
+      transition: all .15s;
+    }
+    .btn-group button.active,
+    .btn-group button:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      outline: none;
+    }
+    .chart-wrap { position: relative; height: 280px; }
+
+    /* ─── LEGEND STRIP ─── */
+    .legend-strip {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .legend-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+    }
+
+    /* ─── REGIONAL GRID ─── */
+    .region-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .region-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: all .2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .region-card:hover, .region-card.selected {
+      border-color: var(--accent);
+      background: var(--surface2);
+      transform: translateY(-2px);
+    }
+    .region-card .r-name {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .region-card .r-city { font-size: 0.85rem; font-weight: 700; margin-bottom: 8px; }
+    .region-card .r-hi { font-size: 1.6rem; font-weight: 800; line-height: 1; }
+    .region-card .r-temp { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    .region-card .r-bar {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 3px;
+    }
+    .loading-pulse {
+      animation: pulse 1.4s ease-in-out infinite;
+      background: var(--surface2);
+      border-radius: 4px;
+    }
+    @keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:1} }
+
+    /* ─── TOMORROW FORECAST ─── */
+    .forecast-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 10px;
+    }
+    .forecast-slot {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 10px;
+      text-align: center;
+    }
+    .fc-time { font-size: 0.7rem; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+    .fc-icon { font-size: 1.5rem; margin-bottom: 4px; }
+    .fc-hi { font-size: 1.1rem; font-weight: 800; }
+    .fc-temp { font-size: 0.72rem; color: var(--muted); }
+    .fc-pop { font-size: 0.68rem; color: #4895ef; margin-top: 4px; }
+
+    /* ─── MINI STATS ROW ─── */
+    .mini-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .mini-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .mini-icon {
+      width: 38px; height: 38px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .mini-label { font-size: 0.68rem; color: var(--muted); }
+    .mini-value { font-size: 1.05rem; font-weight: 700; }
+
+    /* ─── SPINNER ─── */
+    .spinner {
+      display: flex; align-items: center; justify-content: center;
+      min-height: 120px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      gap: 8px;
+    }
+    .spin {
+      width: 20px; height: 20px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ─── SCROLLBAR ─── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ─── RESPONSIVE ─── */
+    @media (max-width: 700px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      header { flex-direction: column; align-items: flex-start; gap: 6px; }
+    }
+
+    /* ─── DAILY SUMMARY ─── */
+    .daily-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 10px;
+    }
+    .daily-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+    .dc-day { font-size: 0.7rem; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+    .dc-icon { font-size: 1.4rem; margin-bottom: 4px; }
+    .dc-hi { font-size: 0.95rem; font-weight: 800; }
+    .dc-range { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+    .dc-pop { font-size: 0.68rem; color: #4895ef; margin-top: 3px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌡️</div>
+    <div>
+      <h1>PH Heat Index Dashboard</h1>
+      <span>Philippines · Live Weather Intelligence</span>
+    </div>
+  </div>
+  <div id="last-updated">Fetching data…</div>
+</header>
+
+<main>
+
+  <!-- HERO STATS -->
+  <div class="section-header" style="margin-top:4px">
+    <div>
+      <h2 id="hero-region-name">Metro Manila (NCR) — Current Conditions</h2>
+      <p id="hero-subtitle">Loading weather data…</p>
+    </div>
+  </div>
+
+  <div class="hero-stats" id="hero-stats">
+    <div class="spinner"><div class="spin"></div> Loading…</div>
+  </div>
+
+  <!-- MINI DETAIL STATS -->
+  <div class="mini-stats" id="mini-stats"></div>
+
+  <!-- TIME SERIES CHART -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <h2>Heat Index Time Series</h2>
+        <p style="font-size:.75rem;color:var(--muted);margin-top:2px">Hourly apparent temperature (°C) — click a region card to switch</p>
+      </div>
+      <div class="chart-controls">
+        <div class="btn-group" id="range-btns">
+          <button class="active" data-days="1">24h</button>
+          <button data-days="3">3d</button>
+          <button data-days="7">7d</button>
+        </div>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="tsChart"></canvas>
+    </div>
+    <div class="legend-strip">
+      <div class="legend-item"><div class="legend-dot" style="background:#4caf6e"></div>Not Hazardous (&lt;27°C)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f9c74f"></div>Caution (27–32°C)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f77f00"></div>Extreme Caution (33–41°C)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#e63946"></div>Danger (42–51°C)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#9b2226"></div>Extreme Danger (&gt;51°C)</div>
+    </div>
+  </div>
+
+  <!-- REGIONAL BREAKDOWN -->
+  <div class="section-header">
+    <div>
+      <h2>Regional Heat Index</h2>
+      <p>All 17 regions — click any to update charts & stats</p>
+    </div>
+  </div>
+  <div class="region-grid" id="region-grid">
+    <div class="spinner"><div class="spin"></div> Fetching regions…</div>
+  </div>
+
+  <!-- TOMORROW FORECAST -->
+  <div class="section-header">
+    <div>
+      <h2>Tomorrow's Hourly Forecast</h2>
+      <p id="tomorrow-label">—</p>
+    </div>
+  </div>
+  <div class="chart-card" style="padding:16px">
+    <div class="forecast-row" id="tomorrow-row">
+      <div class="spinner"><div class="spin"></div></div>
+    </div>
+  </div>
+
+  <!-- 7-DAY DAILY SUMMARY -->
+  <div class="section-header">
+    <div>
+      <h2>7-Day Outlook</h2>
+      <p id="weekly-label">Daily high heat index & precipitation chance</p>
+    </div>
+  </div>
+  <div class="chart-card" style="padding:16px">
+    <div class="daily-row" id="daily-row">
+      <div class="spinner"><div class="spin"></div></div>
+    </div>
+  </div>
+
+  <!-- PAGASA HEAT INDEX TABLE -->
+  <div class="section-header">
+    <h2>PAGASA Heat Index Scale</h2>
+  </div>
+  <div class="chart-card" style="padding:16px;margin-bottom:32px">
+    <table style="width:100%;border-collapse:collapse;font-size:.82rem">
+      <thead>
+        <tr style="color:var(--muted);text-align:left">
+          <th style="padding:8px 12px;border-bottom:1px solid var(--border)">Range</th>
+          <th style="padding:8px 12px;border-bottom:1px solid var(--border)">Level</th>
+          <th style="padding:8px 12px;border-bottom:1px solid var(--border)">Health Risk</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td style="padding:8px 12px;color:var(--safe);font-weight:700">&lt; 27°C</td><td style="padding:8px 12px">Not Hazardous</td><td style="padding:8px 12px;color:var(--muted)">No discomfort. Normal outdoor activities.</td></tr>
+        <tr><td style="padding:8px 12px;color:var(--caution);font-weight:700">27–32°C</td><td style="padding:8px 12px">Caution</td><td style="padding:8px 12px;color:var(--muted)">Fatigue possible with prolonged exposure. Drink fluids.</td></tr>
+        <tr><td style="padding:8px 12px;color:var(--extreme);font-weight:700">33–41°C</td><td style="padding:8px 12px">Extreme Caution</td><td style="padding:8px 12px;color:var(--muted)">Heat cramps and heat exhaustion possible. Limit strenuous activity.</td></tr>
+        <tr><td style="padding:8px 12px;color:var(--danger);font-weight:700">42–51°C</td><td style="padding:8px 12px">Danger</td><td style="padding:8px 12px;color:var(--muted)">Heat cramps/exhaustion likely. Heat stroke possible.</td></tr>
+        <tr><td style="padding:8px 12px;color:#ff6b6b;font-weight:700">&gt; 51°C</td><td style="padding:8px 12px">Extreme Danger</td><td style="padding:8px 12px;color:var(--muted)">Heat stroke imminent. Avoid all outdoor exertion.</td></tr>
+      </tbody>
+    </table>
+    <p style="font-size:.7rem;color:var(--muted);margin-top:10px">Source: Philippine Atmospheric, Geophysical and Astronomical Services Administration (PAGASA)</p>
+  </div>
+
+</main>
+
+<script>
+// ─── REGIONS ───────────────────────────────────────────────────────────────
+const REGIONS = [
+  { id: 'NCR',    name: 'NCR',     city: 'Metro Manila',    lat: 14.5995, lon: 120.9842 },
+  { id: 'I',      name: 'R-I',     city: 'Laoag',           lat: 18.1982, lon: 120.5934 },
+  { id: 'II',     name: 'R-II',    city: 'Tuguegarao',      lat: 17.6132, lon: 121.7270 },
+  { id: 'III',    name: 'R-III',   city: 'San Fernando',    lat: 15.0286, lon: 120.6899 },
+  { id: 'IVA',    name: 'R-IV-A',  city: 'Calamba',         lat: 14.2114, lon: 121.1650 },
+  { id: 'IVB',    name: 'R-IV-B',  city: 'Calapan',         lat: 13.4119, lon: 121.1803 },
+  { id: 'V',      name: 'R-V',     city: 'Legazpi',         lat: 13.1391, lon: 123.7438 },
+  { id: 'VI',     name: 'R-VI',    city: 'Iloilo City',     lat: 10.7202, lon: 122.5621 },
+  { id: 'VII',    name: 'R-VII',   city: 'Cebu City',       lat: 10.3157, lon: 123.8854 },
+  { id: 'VIII',   name: 'R-VIII',  city: 'Tacloban',        lat: 11.2543, lon: 125.0000 },
+  { id: 'IX',     name: 'R-IX',    city: 'Zamboanga',       lat: 6.9214,  lon: 122.0790 },
+  { id: 'X',      name: 'R-X',     city: 'Cag. de Oro',     lat: 8.4822,  lon: 124.6472 },
+  { id: 'XI',     name: 'R-XI',    city: 'Davao City',      lat: 7.1907,  lon: 125.4553 },
+  { id: 'XII',    name: 'R-XII',   city: 'Koronadal',       lat: 6.5028,  lon: 124.8494 },
+  { id: 'CAR',    name: 'CAR',     city: 'Baguio City',     lat: 16.4023, lon: 120.5960 },
+  { id: 'CARAGA', name: 'CARAGA',  city: 'Butuan',          lat: 8.9475,  lon: 125.5406 },
+  { id: 'BARMM',  name: 'BARMM',   city: 'Cotabato City',   lat: 7.2047,  lon: 124.2310 },
+];
+
+// ─── CACHE ──────────────────────────────────────────────────────────────────
+const dataCache = {};
+let selectedRegion = REGIONS[0];
+let chartDays = 1;
+let tsChart = null;
+
+// ─── UTILS ──────────────────────────────────────────────────────────────────
+function hiColor(v) {
+  if (v < 27) return '#4caf6e';
+  if (v < 33) return '#f9c74f';
+  if (v < 42) return '#f77f00';
+  if (v < 52) return '#e63946';
+  return '#9b2226';
+}
+function hiLevel(v) {
+  if (v < 27) return { label: 'Not Hazardous', cls: 'heat-safe' };
+  if (v < 33) return { label: 'Caution', cls: 'heat-caution' };
+  if (v < 42) return { label: 'Extreme Caution', cls: 'heat-extreme' };
+  if (v < 52) return { label: 'Danger', cls: 'heat-danger' };
+  return { label: 'Extreme Danger', cls: 'heat-extreme-danger' };
+}
+function weatherIcon(code, isDay = 1) {
+  const icons = {
+    0: isDay ? '☀️' : '🌙',
+    1: '🌤️', 2: '⛅', 3: '☁️',
+    45: '🌫️', 48: '🌫️',
+    51: '🌦️', 53: '🌦️', 55: '🌧️',
+    61: '🌧️', 63: '🌧️', 65: '🌧️',
+    71: '🌨️', 73: '🌨️', 75: '❄️',
+    80: '🌦️', 81: '🌧️', 82: '⛈️',
+    95: '⛈️', 96: '⛈️', 99: '⛈️',
+  };
+  return icons[code] ?? '🌡️';
+}
+function windDir(deg) {
+  const dirs = ['N','NE','E','SE','S','SW','W','NW'];
+  return dirs[Math.round(deg / 45) % 8];
+}
+function fmt(n, dec = 1) { return n == null ? '—' : n.toFixed(dec); }
+function fmtTime(iso) {
+  const d = new Date(iso);
+  return d.toLocaleTimeString('en-PH', { hour: 'numeric', hour12: true });
+}
+function fmtDay(iso) {
+  const d = new Date(iso);
+  const today = new Date();
+  const tom = new Date(); tom.setDate(tom.getDate() + 1);
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === tom.toDateString()) return 'Tomorrow';
+  return d.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+function uvLabel(uv) {
+  if (uv < 3) return 'Low';
+  if (uv < 6) return 'Moderate';
+  if (uv < 8) return 'High';
+  if (uv < 11) return 'Very High';
+  return 'Extreme';
+}
+
+// ─── API FETCH ───────────────────────────────────────────────────────────────
+async function fetchRegion(region) {
+  if (dataCache[region.id]) return dataCache[region.id];
+  const params = new URLSearchParams({
+    latitude: region.lat,
+    longitude: region.lon,
+    hourly: 'apparent_temperature,temperature_2m,relative_humidity_2m,precipitation_probability,weathercode,windspeed_10m,winddirection_10m,uv_index,precipitation,is_day',
+    daily: 'apparent_temperature_max,apparent_temperature_min,temperature_2m_max,temperature_2m_min,weathercode,precipitation_probability_max,uv_index_max,windspeed_10m_max,precipitation_sum,sunrise,sunset',
+    current_weather: true,
+    timezone: 'Asia/Manila',
+    forecast_days: 8,
+  });
+  const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  dataCache[region.id] = data;
+  return data;
+}
+
+// ─── FIND CURRENT INDEX ───────────────────────────────────────────────────
+function currentIdx(data) {
+  const now = new Date();
+  const times = data.hourly.time;
+  let best = 0;
+  for (let i = 0; i < times.length; i++) {
+    if (new Date(times[i]) <= now) best = i;
+    else break;
+  }
+  return best;
+}
+
+// ─── HERO STATS ──────────────────────────────────────────────────────────────
+function renderHero(region, data) {
+  const idx = currentIdx(data);
+  const h = data.hourly;
+  const cw = data.current_weather;
+
+  const hi = h.apparent_temperature[idx];
+  const temp = h.temperature_2m[idx];
+  const rh = h.relative_humidity_2m[idx];
+  const wind = cw?.windspeed;
+  const windDeg = cw?.winddirection;
+  const uv = h.uv_index[idx];
+  const prec = h.precipitation[idx];
+  const pop = h.precipitation_probability[idx];
+  const wcode = h.weathercode[idx];
+  const isDay = h.is_day[idx];
+
+  const lvl = hiLevel(hi);
+
+  document.getElementById('hero-region-name').textContent =
+    `${region.city} (${region.name}) — Current Conditions`;
+  document.getElementById('hero-subtitle').textContent =
+    `${weatherIcon(wcode, isDay)} ${fmtDay(h.time[idx])} · ${new Date(h.time[idx]).toLocaleTimeString('en-PH', {hour:'numeric',minute:'2-digit',hour12:true})}`;
+
+  document.getElementById('hero-stats').innerHTML = `
+    <div class="stat-card hi">
+      <div class="stat-label">Heat Index</div>
+      <div class="stat-value" style="color:${hiColor(hi)}">${fmt(hi)}<span class="stat-unit">°C</span></div>
+      <div><span class="heat-badge ${lvl.cls}">${lvl.label}</span></div>
+    </div>
+    <div class="stat-card temp">
+      <div class="stat-label">Air Temperature</div>
+      <div class="stat-value" style="color:#f9c74f">${fmt(temp)}<span class="stat-unit">°C</span></div>
+      <div class="stat-sub">Feels ${fmt(hi - temp, 1)} hotter</div>
+    </div>
+    <div class="stat-card hum">
+      <div class="stat-label">Relative Humidity</div>
+      <div class="stat-value" style="color:#4895ef">${rh}<span class="stat-unit">%</span></div>
+      <div class="stat-sub">${rh > 80 ? 'Very humid' : rh > 60 ? 'Humid' : 'Moderate'}</div>
+    </div>
+    <div class="stat-card wind">
+      <div class="stat-label">Wind Speed</div>
+      <div class="stat-value" style="color:#c77dff">${fmt(wind ?? h.windspeed_10m[idx], 0)}<span class="stat-unit"> km/h</span></div>
+      <div class="stat-sub">${windDeg != null ? windDir(windDeg ?? h.winddirection_10m[idx]) : ''} direction</div>
+    </div>
+    <div class="stat-card uv">
+      <div class="stat-label">UV Index</div>
+      <div class="stat-value" style="color:#ff6b6b">${fmt(uv, 0)}</div>
+      <div class="stat-sub">${uvLabel(uv)}</div>
+    </div>
+    <div class="stat-card prec">
+      <div class="stat-label">Precipitation</div>
+      <div class="stat-value" style="color:#4895ef">${fmt(prec)}<span class="stat-unit"> mm</span></div>
+      <div class="stat-sub">${pop}% chance</div>
+    </div>
+  `;
+
+  // sunrise / sunset
+  const daily = data.daily;
+  const todayIdx = daily.time.findIndex(t => new Date(t).toDateString() === new Date().toDateString());
+  const sunrise = todayIdx >= 0 ? daily.sunrise[todayIdx] : null;
+  const sunset = todayIdx >= 0 ? daily.sunset[todayIdx] : null;
+
+  document.getElementById('mini-stats').innerHTML = `
+    <div class="mini-card">
+      <div class="mini-icon" style="background:#1a2a3a">🌅</div>
+      <div><div class="mini-label">Sunrise</div><div class="mini-value">${sunrise ? new Date(sunrise).toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit',hour12:true}) : '—'}</div></div>
+    </div>
+    <div class="mini-card">
+      <div class="mini-icon" style="background:#2a1a1a">🌇</div>
+      <div><div class="mini-label">Sunset</div><div class="mini-value">${sunset ? new Date(sunset).toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit',hour12:true}) : '—'}</div></div>
+    </div>
+    <div class="mini-card">
+      <div class="mini-icon" style="background:#1a3a28">🌡️</div>
+      <div><div class="mini-label">Today Max HI</div><div class="mini-value" style="color:${hiColor(daily.apparent_temperature_max[todayIdx])}">${fmt(daily.apparent_temperature_max[todayIdx])}°C</div></div>
+    </div>
+    <div class="mini-card">
+      <div class="mini-icon" style="background:#1a1a3a">🌡️</div>
+      <div><div class="mini-label">Today Min HI</div><div class="mini-value">${fmt(daily.apparent_temperature_min[todayIdx])}°C</div></div>
+    </div>
+    <div class="mini-card">
+      <div class="mini-icon" style="background:#2a2a1a">☔</div>
+      <div><div class="mini-label">Rain Today</div><div class="mini-value">${fmt(daily.precipitation_sum[todayIdx])} mm</div></div>
+    </div>
+    <div class="mini-card">
+      <div class="mini-icon" style="background:#3a1a1a">☀️</div>
+      <div><div class="mini-label">UV Max</div><div class="mini-value">${fmt(daily.uv_index_max[todayIdx], 0)} <span style="font-size:.65rem;color:var(--muted)">(${uvLabel(daily.uv_index_max[todayIdx])})</span></div></div>
+    </div>
+  `;
+}
+
+// ─── TIME SERIES CHART ────────────────────────────────────────────────────
+function buildChart(data) {
+  const h = data.hourly;
+  const now = new Date();
+  const cutoff = new Date(now.getTime() + chartDays * 24 * 3600 * 1000);
+
+  const labels = [], hiVals = [], tempVals = [], rhVals = [];
+  for (let i = 0; i < h.time.length; i++) {
+    const t = new Date(h.time[i]);
+    if (t < now || t > cutoff) continue;
+    labels.push(t);
+    hiVals.push(h.apparent_temperature[i]);
+    tempVals.push(h.temperature_2m[i]);
+    rhVals.push(h.relative_humidity_2m[i]);
+  }
+
+  // Build gradient based on heat index bands
+  const ctx = document.getElementById('tsChart').getContext('2d');
+
+  if (tsChart) tsChart.destroy();
+
+  tsChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Heat Index (°C)',
+          data: hiVals,
+          borderColor: '#ff6b35',
+          backgroundColor: 'rgba(255,107,53,.12)',
+          borderWidth: 2.5,
+          pointRadius: 0,
+          tension: 0.4,
+          fill: true,
+          yAxisID: 'y',
+        },
+        {
+          label: 'Air Temp (°C)',
+          data: tempVals,
+          borderColor: '#f9c74f',
+          backgroundColor: 'transparent',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.4,
+          borderDash: [5, 3],
+          yAxisID: 'y',
+        },
+        {
+          label: 'Humidity (%)',
+          data: rhVals,
+          borderColor: '#4895ef',
+          backgroundColor: 'transparent',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.4,
+          borderDash: [3, 3],
+          yAxisID: 'y2',
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          labels: { color: '#8b90b8', font: { size: 11 }, boxWidth: 20, padding: 16 }
+        },
+        tooltip: {
+          backgroundColor: '#22263a',
+          borderColor: '#2e3356',
+          borderWidth: 1,
+          titleColor: '#e8eaf6',
+          bodyColor: '#8b90b8',
+          callbacks: {
+            title: items => new Date(items[0].label).toLocaleString('en-PH',{
+              weekday:'short', month:'short', day:'numeric',
+              hour:'numeric', minute:'2-digit', hour12:true
+            }),
+            label: item => {
+              if (item.dataset.label.includes('Humidity')) return ` ${item.dataset.label}: ${item.formattedValue}%`;
+              return ` ${item.dataset.label}: ${item.formattedValue}°C`;
+            },
+            afterBody: items => {
+              const hi = items[0].parsed.y;
+              const lvl = hiLevel(hi);
+              return [``, `⚠ Level: ${lvl.label}`];
+            }
+          }
+        },
+        annotation: {
+          annotations: {
+            caution: { type:'line', yMin:27, yMax:27, borderColor:'rgba(249,199,79,.3)', borderWidth:1, borderDash:[4,4], yScaleID:'y' },
+            extreme: { type:'line', yMin:33, yMax:33, borderColor:'rgba(247,127,0,.3)', borderWidth:1, borderDash:[4,4], yScaleID:'y' },
+            danger:  { type:'line', yMin:42, yMax:42, borderColor:'rgba(230,57,70,.3)', borderWidth:1, borderDash:[4,4], yScaleID:'y' },
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'time',
+          time: {
+            unit: chartDays === 1 ? 'hour' : 'day',
+            displayFormats: { hour: 'ha', day: 'MMM d' }
+          },
+          ticks: { color: '#8b90b8', maxRotation: 0, font: { size: 10 } },
+          grid: { color: 'rgba(46,51,86,.5)' },
+        },
+        y: {
+          ticks: { color: '#8b90b8', font: { size: 10 }, callback: v => v + '°C' },
+          grid: { color: 'rgba(46,51,86,.4)' },
+          title: { display: true, text: 'Temperature °C', color: '#8b90b8', font:{size:10} },
+        },
+        y2: {
+          position: 'right',
+          ticks: { color: '#4895ef', font: { size: 10 }, callback: v => v + '%' },
+          grid: { drawOnChartArea: false },
+          min: 0, max: 100,
+          title: { display: true, text: 'Humidity %', color: '#4895ef', font:{size:10} },
+        },
+      },
+    },
+  });
+}
+
+// ─── TOMORROW FORECAST ────────────────────────────────────────────────────
+function renderTomorrow(data) {
+  const h = data.hourly;
+  // Use Asia/Manila date so it matches the API's local-time strings
+  const tomStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' })
+    .format(new Date(Date.now() + 86400000));  // en-CA gives YYYY-MM-DD
+
+  const slots = [];
+  for (let i = 0; i < h.time.length; i++) {
+    if (h.time[i].startsWith(tomStr)) slots.push(i);
+  }
+
+  const tomDate = new Date(tomStr + 'T00:00:00+08:00');
+  document.getElementById('tomorrow-label').textContent =
+    tomDate.toLocaleDateString('en-PH', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+  // Show every 3 hours
+  const shown = slots.filter((_, j) => j % 3 === 0);
+
+  document.getElementById('tomorrow-row').innerHTML = shown.map(i => {
+    const hi = h.apparent_temperature[i];
+    const lvl = hiLevel(hi);
+    return `
+      <div class="forecast-slot">
+        <div class="fc-time">${fmtTime(h.time[i])}</div>
+        <div class="fc-icon">${weatherIcon(h.weathercode[i], h.is_day[i])}</div>
+        <div class="fc-hi" style="color:${hiColor(hi)}">${fmt(hi)}°C</div>
+        <div class="fc-temp">Air: ${fmt(h.temperature_2m[i])}°C</div>
+        <div class="fc-temp">💧 ${h.relative_humidity_2m[i]}%</div>
+        <div class="fc-pop">🌧 ${h.precipitation_probability[i]}%</div>
+        <div style="margin-top:4px"><span class="heat-badge ${lvl.cls}" style="font-size:.6rem">${lvl.label}</span></div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ─── 7-DAY DAILY ─────────────────────────────────────────────────────────
+function renderDaily(data) {
+  const d = data.daily;
+  document.getElementById('daily-row').innerHTML = d.time.slice(0, 7).map((t, i) => {
+    const hi = d.apparent_temperature_max[i];
+    return `
+      <div class="daily-card">
+        <div class="dc-day">${fmtDay(t)}</div>
+        <div class="dc-icon">${weatherIcon(d.weathercode[i])}</div>
+        <div class="dc-hi" style="color:${hiColor(hi)}">${fmt(hi)}°C</div>
+        <div class="dc-range">${fmt(d.apparent_temperature_min[i])}–${fmt(hi)}°C</div>
+        <div class="dc-pop">🌧 ${d.precipitation_probability_max[i]}%</div>
+        <div class="dc-pop">☀️ UV ${fmt(d.uv_index_max[i], 0)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ─── REGION CARDS ─────────────────────────────────────────────────────────
+async function renderRegionGrid() {
+  const grid = document.getElementById('region-grid');
+  grid.innerHTML = REGIONS.map(r =>
+    `<div class="region-card loading-pulse" id="rc-${r.id}" style="height:100px"></div>`
+  ).join('');
+
+  await Promise.allSettled(REGIONS.map(async r => {
+    try {
+      const data = await fetchRegion(r);
+      const idx = currentIdx(data);
+      const hi = data.hourly.apparent_temperature[idx];
+      const temp = data.hourly.temperature_2m[idx];
+      const lvl = hiLevel(hi);
+      const el = document.getElementById(`rc-${r.id}`);
+      if (!el) return;
+      el.classList.remove('loading-pulse');
+      el.style.height = '';
+      el.innerHTML = `
+        <div class="r-name">${r.name}</div>
+        <div class="r-city">${r.city}</div>
+        <div class="r-hi" style="color:${hiColor(hi)}">${fmt(hi)}°C</div>
+        <div class="r-temp">Air ${fmt(temp)}°C · ${data.hourly.relative_humidity_2m[idx]}% RH</div>
+        <div style="margin-top:6px"><span class="heat-badge ${lvl.cls}">${lvl.label}</span></div>
+        <div class="r-bar" style="background:${hiColor(hi)}"></div>
+      `;
+      el.onclick = () => selectRegion(r);
+      if (r.id === selectedRegion.id) el.classList.add('selected');
+    } catch (e) {
+      const el = document.getElementById(`rc-${r.id}`);
+      if (el) { el.classList.remove('loading-pulse'); el.style.height=''; el.innerHTML = `<div class="r-name">${r.name}</div><div class="r-city">${r.city}</div><div style="color:var(--muted);font-size:.75rem">Error loading</div>`; }
+    }
+  }));
+}
+
+// ─── SELECT REGION ────────────────────────────────────────────────────────
+async function selectRegion(region) {
+  selectedRegion = region;
+  document.querySelectorAll('.region-card').forEach(el => el.classList.remove('selected'));
+  const el = document.getElementById(`rc-${region.id}`);
+  if (el) el.classList.add('selected');
+
+  const data = await fetchRegion(region);
+  renderHero(region, data);
+  buildChart(data);
+  renderTomorrow(data);
+  renderDaily(data);
+}
+
+// ─── RANGE BUTTONS ────────────────────────────────────────────────────────
+document.getElementById('range-btns').addEventListener('click', async e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  document.querySelectorAll('#range-btns button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  chartDays = parseInt(btn.dataset.days);
+  const data = await fetchRegion(selectedRegion);
+  buildChart(data);
+});
+
+// ─── INIT ─────────────────────────────────────────────────────────────────
+async function init() {
+  let data;
+  try {
+    data = await fetchRegion(selectedRegion);
+  } catch (e) {
+    document.getElementById('hero-stats').innerHTML =
+      `<div class="spinner" style="color:#e63946">Failed to load weather data. Please refresh.</div>`;
+    console.error(e);
+    renderRegionGrid();
+    return;
+  }
+
+  try { renderHero(selectedRegion, data); } catch(e) { console.error('renderHero:', e); }
+  try { buildChart(data); } catch(e) { console.error('buildChart:', e); }
+  try { renderTomorrow(data); } catch(e) {
+    console.error('renderTomorrow:', e);
+    document.getElementById('tomorrow-row').innerHTML =
+      `<div style="color:var(--muted);font-size:.82rem;padding:10px">Could not load forecast.</div>`;
+  }
+  try { renderDaily(data); } catch(e) {
+    console.error('renderDaily:', e);
+    document.getElementById('daily-row').innerHTML =
+      `<div style="color:var(--muted);font-size:.82rem;padding:10px">Could not load 7-day outlook.</div>`;
+  }
+
+  document.getElementById('last-updated').textContent =
+    'Updated: ' + new Date().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+  renderRegionGrid();
+}
+
+init();
+
+// Auto-refresh every 15 min
+setInterval(() => {
+  Object.keys(dataCache).forEach(k => delete dataCache[k]);
+  init();
+}, 15 * 60 * 1000);
+</script>
+</body>
+</html>
